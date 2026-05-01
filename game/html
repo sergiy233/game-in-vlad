@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Молочний Бум</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #87CEEB; font-family: sans-serif; }
+        canvas { display: block; cursor: none; } /* Прибираємо стандартний курсор */
+        #ui { position: absolute; top: 10px; left: 10px; color: white; text-shadow: 2px 2px 4px #000; font-size: 24px; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">Очки: <span id="score">0</span></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let score = 0;
+        let particles = [];
+        let splashEffect = 0;
+
+        // Позиція фермера
+        const farmer = {
+            x: canvas.width / 2,
+            y: canvas.height - 150,
+            headRadius: 35
+        };
+
+        class MilkDrop {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                // Летить у бік голови фермера
+                this.vx = (farmer.x - x) * 0.03 + (Math.random() - 0.5) * 2;
+                this.vy = -12;
+                this.gravity = 0.4;
+                this.active = true;
+            }
+
+            update() {
+                this.vy += this.gravity;
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Перевірка на влучання в голову
+                let dx = this.x - farmer.x;
+                let dy = this.y - (farmer.y - 60);
+                let distance = Math.sqrt(dx * dx + dy * dy);
+
+                if (distance < farmer.headRadius) {
+                    this.active = false;
+                    triggerSplash();
+                }
+
+                if (this.y > canvas.height) this.active = false;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 8, 0, Math.PI * 2);
+                ctx.fillStyle = "white";
+                ctx.fill();
+                ctx.closePath();
+            }
+        }
+
+        function triggerSplash() {
+            score += 1;
+            scoreElement.innerText = score;
+            splashEffect = 15; // Тривалість ефекту "заляпаності"
+            
+            // Відтворення звуку через синтезатор, якщо немає файлу
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        let mouseX = 0, mouseY = 0;
+        window.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+        });
+
+        window.addEventListener('mousedown', () => {
+            for(let i=0; i<3; i++) particles.push(new MilkDrop(mouseX, mouseY));
+        });
+
+        function drawFarmer() {
+            // Тіло
+            ctx.fillStyle = "#0055ff";
+            ctx.fillRect(farmer.x - 30, farmer.y, 60, 100);
+            
+            // Голова
+            ctx.fillStyle = "#ffe0bd";
+            ctx.beginPath();
+            ctx.arc(farmer.x, farmer.y - 60, farmer.headRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Якщо влучили - малюємо білу пляму на обличчі
+            if (splashEffect > 0) {
+                ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+                ctx.beginPath();
+                ctx.arc(farmer.x + 5, farmer.y - 65, 30, 0, Math.PI * 2);
+                ctx.fill();
+                splashEffect--;
+            }
+        }
+
+        function drawLever() {
+            // Рожева паличка замість курсора
+            ctx.lineWidth = 15;
+            ctx.strokeStyle = "#FF69B4";
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(mouseX, mouseY);
+            ctx.lineTo(mouseX, mouseY + 50);
+            ctx.stroke();
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Трава
+            ctx.fillStyle = "#228B22";
+            ctx.fillRect(0, canvas.height - 50, canvas.width, 50);
+
+            drawFarmer();
+
+            particles.forEach((p, index) => {
+                p.update();
+                p.draw();
+                if (!p.active) particles.splice(index, 1);
+            });
+
+            drawLever();
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
